@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>growth – Cordillera Routes, Parking & Road Hazards</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@500;700&family=Public+Sans:wght@400;600&display=swap" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{
+  --fog:#e8edef; --paper:#f8fafb; --ink:#1b2a31; --mute:#5d6f78; --line:#cfd8dc;
+  --pine:#14505c; --pine-d:#0d3a44; --amber:#f0a30a; --sky:#0b8ec9;
+  --red:#d33a2c; --orange:#e8731a; --yellow:#d9a100; --green:#2e9b5f;
+  --s:8px; --r:10px;
+  --head:'Familjen Grotesk','Trebuchet MS',system-ui,sans-serif;
+  --body:'Public Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--body);background:var(--fog);color:var(--ink);font-size:14px;line-height:1.45;max-width:1320px;margin:0 auto;padding:calc(var(--s)*2)}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+
+/* header */
+header{display:flex;align-items:center;justify-content:space-between;gap:calc(var(--s)*2);flex-wrap:wrap;background:var(--pine);color:#fff;padding:calc(var(--s)*1.5) calc(var(--s)*2.5);border-radius:var(--r) var(--r) 0 0}
+.brand{display:flex;align-items:center;gap:calc(var(--s)*1.5)}
+.wordmark{height:48px;width:auto;display:block;border-radius:8px;flex:none}
+.tag{font-size:.85rem;opacity:.9;max-width:260px;line-height:1.3}
+.brand h1{font-family:var(--head);font-size:1.6rem;line-height:1.1;letter-spacing:-.01em}
+.brand p{font-size:.82rem;opacity:.85}
+.head-actions{display:flex;gap:var(--s);align-items:center}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1.5px solid transparent;border-radius:8px;padding:8px 14px;font-weight:600;font-size:.85rem;background:var(--paper);color:var(--ink);border-color:var(--line);min-height:40px}
+.btn:hover{border-color:var(--pine)}
+.btn.primary{background:var(--amber);color:#2b1c00;border-color:var(--amber)}
+.btn.primary:hover{background:#ffb72b}
+.btn.danger{background:var(--red);color:#fff;border-color:var(--red)}
+.btn.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+.btn.ghost[aria-pressed="true"]{background:#fff;color:var(--pine)}
+.btn.small{min-height:34px;padding:5px 10px;font-size:.8rem}
+
+/* main navigation (5 items, one current at a time) */
+#mainNav{display:grid;grid-template-columns:repeat(5,1fr);background:var(--pine-d);border-radius:0 0 var(--r) var(--r);margin-bottom:calc(var(--s)*2);overflow:hidden}
+#mainNav button{background:none;border:0;border-bottom:4px solid transparent;color:#c9dde2;display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px 8px;font-weight:600;font-size:.82rem}
+#mainNav button:hover{color:#fff;background:rgba(255,255,255,.07)}
+#mainNav button:hover .ic{animation:dance .75s ease-in-out}
+#mainNav button[aria-current="page"]{color:#fff;border-bottom-color:var(--amber);background:rgba(255,255,255,.1)}
+#mainNav button[aria-current="page"] .ic{animation:sway 2.6s ease-in-out infinite}
+#mainNav .ic{width:24px;height:24px;transform-origin:50% 90%}
+@keyframes dance{0%,100%{transform:none}15%{transform:translateY(-5px) rotate(-14deg)}35%{transform:translateY(-7px) rotate(12deg)}55%{transform:translateY(-3px) rotate(-9deg)}75%{transform:translateY(-4px) rotate(6deg)}}
+@keyframes sway{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+
+/* layout */
+.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:calc(var(--s)*2);align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.map-toolbar{display:flex;flex-wrap:wrap;gap:var(--s);align-items:center;padding:var(--s) calc(var(--s)*1.5);border-bottom:1px solid var(--line)}
+.map-toolbar .grow{flex:1}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label,.lbl{font-size:.75rem;font-weight:600;color:var(--mute)}
+select,input[type=text],.form-control{border:1.5px solid var(--line);background:#fff;border-radius:8px;padding:8px 10px;min-height:40px;width:100%}
+.map-toolbar select{width:auto}
+.btn[aria-pressed="true"].tgl{background:var(--pine);color:#fff;border-color:var(--pine)}
+.viewport{position:relative;height:520px;background:#1d2b25}
+#real-map{width:100%;height:100%;z-index:1;background:#1d2b25}
+.leaflet-container{font-family:var(--body)}
+.gps-arrow-marker{background:transparent;border:0}
+.gps-arrow-rotator{width:44px;height:44px;display:flex;align-items:center;justify-content:center;transition:transform .22s ease-out;filter:drop-shadow(0 3px 6px rgba(0,0,0,.5))}
+.gps-arrow-svg{width:40px;height:40px;overflow:visible}
+.hud{position:absolute;left:10px;right:10px;z-index:500;background:rgba(255,255,255,.96);border:1.5px solid var(--pine);border-radius:var(--r);padding:8px 12px;display:none;align-items:center;gap:12px;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+.hud.on{display:flex}
+#hudTop{top:10px}#hudBottom{bottom:10px;justify-content:space-between}
+.pill{position:absolute;left:10px;bottom:64px;z-index:500;background:var(--red);color:#fff;border-radius:8px;padding:6px 10px;font-weight:600;font-size:.8rem;display:none;max-width:70%}
+.pill.on{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:var(--s) calc(var(--s)*1.5);border-top:1px solid var(--line);font-size:.78rem;color:var(--mute)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+
+/* side panel */
+.side{display:flex;flex-direction:column;gap:calc(var(--s)*1.5)}
+.pane{display:none;padding:calc(var(--s)*2);flex-direction:column;gap:calc(var(--s)*1.5)}
+.pane.on{display:flex}
+.pane h2{font-family:var(--head);font-size:1.15rem}
+.swap-row{display:grid;grid-template-columns:1fr auto 1fr;gap:var(--s);align-items:end}
+.status{display:flex;align-items:center;gap:8px;font-size:.8rem;background:var(--fog);border-radius:8px;padding:8px 10px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--sky);flex:none}
+.dot.sim{background:var(--amber)}
+.row{display:flex;gap:var(--s);flex-wrap:wrap}
+.row>*{flex:1}
+.tools{display:none;gap:var(--s);padding:calc(var(--s)*1.5);flex-direction:column}
+.tools.on{display:flex}
+.search-row{display:flex;gap:var(--s)}
+.list{display:grid;gap:var(--s);max-height:460px;overflow-y:auto;padding:0 calc(var(--s)*1.5) calc(var(--s)*1.5)}
+.card{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff;display:flex;flex-direction:column;gap:4px;cursor:pointer;text-align:left}
+.card:hover{border-color:var(--pine)}
+.card h3{font-size:.92rem}
+.card small{color:var(--mute)}
+.card .act{color:var(--pine);font-weight:600;font-size:.78rem}
+.badge{font-size:.7rem;font-weight:700;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}
+.b-critical{background:var(--red)}.b-accident{background:var(--orange)}.b-danger{background:#b3243f}.b-warning{background:var(--yellow)}.b-success{background:var(--green)}.b-info{background:var(--sky)}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+
+/* modals */
+.overlay{position:fixed;inset:0;background:rgba(13,30,36,.7);display:none;align-items:center;justify-content:center;padding:16px;z-index:2000}
+.overlay.open{display:flex}
+.modal{background:var(--paper);border-radius:14px;width:100%;max-width:480px;padding:20px;display:flex;flex-direction:column;gap:12px;max-height:92vh;overflow:auto}
+.modal.wide{max-width:640px}
+.modal-head{display:flex;justify-content:space-between;align-items:center}
+.modal-head h3{font-family:var(--head);font-size:1.2rem}
+.form-group{display:flex;flex-direction:column;gap:4px}
+#toasts{position:fixed;bottom:16px;right:16px;z-index:3000;display:flex;flex-direction:column;gap:8px;max-width:340px}
+.toast{background:var(--ink);color:#fff;border-left:5px solid var(--amber);padding:10px 14px;border-radius:8px;font-size:.85rem;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+
+/* guided tour "video" */
+.stage{position:relative;border-radius:10px;overflow:hidden;background:#dfe7e0;aspect-ratio:16/9}
+.stage svg{width:100%;height:100%;display:block}
+.stage g.sc{display:none}
+.stage[data-s="0"] .s0,.stage[data-s="1"] .s1,.stage[data-s="2"] .s2,.stage[data-s="3"] .s3,.stage[data-s="4"] .s4{display:block}
+.caption{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(transparent,rgba(13,30,36,.88));color:#fff;padding:28px 16px 12px}
+.caption b{font-family:var(--head);font-size:1.05rem;display:block}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--amber)}
+.ctrls{display:flex;gap:var(--s);align-items:center}
+.ctrls .grow{flex:1;color:var(--mute);font-size:.8rem}
+.pulse{animation:pulse 1.6s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+.draw{stroke-dasharray:300;stroke-dashoffset:300;animation:draw 3s ease-in-out infinite}
+@keyframes draw{0%{stroke-dashoffset:300}70%,100%{stroke-dashoffset:0}}
+.bob{animation:bob 1s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-8px)}}
+.cyc{animation:cyc 4.5s steps(1) infinite}
+@keyframes cyc{0%{fill:#e9e4d3}33%{fill:#4c6b3a}66%{fill:#1e2830}}
+.wave{animation:wave 1.4s ease-out infinite;opacity:0}
+.wave:nth-child(2){animation-delay:.3s}.wave:nth-child(3){animation-delay:.6s}
+@keyframes wave{0%{opacity:1}100%{opacity:0;transform:translateX(14px)}}
+
+.dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(.9)}
+.mapmsg{display:none;position:absolute;left:16px;right:16px;top:50%;transform:translateY(-50%);z-index:450;background:#fff;border:2px solid var(--red);border-radius:10px;padding:14px 16px;font-weight:600;text-align:center}
+.mapsearch{position:relative;padding:var(--s) calc(var(--s)*1.5);border-bottom:1px solid var(--line)}
+.results{display:none;position:absolute;left:12px;right:12px;top:calc(100% - 4px);z-index:1100;background:#fff;border:1.5px solid var(--pine);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.25);max-height:300px;overflow:auto}
+.results.on{display:block}
+.res{display:flex;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--line)}
+.res-main{flex:1;text-align:left;background:none;border:0;display:flex;flex-direction:column;padding:4px;min-width:0}
+.res-main small{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.res-msg{padding:10px 12px;font-size:.82rem;color:var(--mute)}
+.rides{border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#fff;display:none}
+.rides h3{font-size:.9rem;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.rides h3 small{color:var(--mute);font-weight:400}
+.ride{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:.82rem}
+.veh{width:26px;height:26px;border-radius:50%;color:#fff;font-weight:700;font-size:.8rem;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+.veh.jeep{background:#c98200}.veh.bus{background:#0b8ec9}
+footer{margin-top:calc(var(--s)*2);background:var(--pine);color:#cfe3e8;border-radius:var(--r);padding:calc(var(--s)*2) calc(var(--s)*2.5);display:flex;flex-wrap:wrap;gap:var(--s) calc(var(--s)*3);align-items:center;justify-content:space-between;font-size:.8rem}
+footer .brand h2{font-family:var(--head);font-size:1.1rem;color:#fff}
+footer .wordmark{height:38px}
+footer .links{display:flex;gap:var(--s) calc(var(--s)*2);flex-wrap:wrap}
+footer button{background:none;border:0;color:#fff;text-decoration:underline;font-size:inherit}
+@media(max-width:560px){#mainNav button span{font-size:.7rem}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- icon + logo sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="logo" viewBox="0 0 48 48"><rect width="48" height="48" rx="13" fill="#0d3a44"/><path d="M5 37l12-20 6 10 5-7 15 17z" fill="#e8f1f3"/><path d="M17 17l4 7-4 3-3-3z" fill="#9cc4cc"/><path d="M8 42c8-3 13 1 21-3s11-9 10-14" stroke="#f0a30a" stroke-width="3" stroke-dasharray="1 5.5" stroke-linecap="round" fill="none"/><circle cx="39" cy="21" r="4.5" fill="#f0a30a"/><circle cx="39" cy="21" r="1.7" fill="#0d3a44"/></symbol>
+<symbol id="i-route" viewBox="0 0 24 24"><path d="M6 19a2 2 0 100-.01M18 5a2 2 0 100-.01M8 18h7a3.5 3.5 0 000-7H9a3.5 3.5 0 010-7h7"/></symbol>
+<symbol id="i-places" viewBox="0 0 24 24"><path d="M2 20l7-12 4 6 3-4 6 10zM9 8l1.5 2.5"/></symbol>
+<symbol id="i-park" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V8h3a2.6 2.6 0 010 5.2h-3"/></symbol>
+<symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.01"/></symbol>
+<symbol id="i-guide" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l5.5 3.5-5.5 3.5z"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 1112 0v5l2 2H4zM10 21h4"/></symbol>
+<symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5"/></symbol>
+<symbol id="i-locate" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3.5 3.5 14.500 0 18M12 3c-3.5 3.5-3.5 14.500 0 18"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+<symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 12a8 8 0 108-8M4 4v5h5"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+<symbol id="i-sat" viewBox="0 0 24 24"><path d="M4 4l5 5M15 15l5 5M9 9l6 6M12 4l8 8-3 3-8-8z"/></symbol>
+</svg>
+
+<header>
+  <div class="brand">
+    <img class="wordmark" src="data:image/png;base64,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" alt="growth" />
+    <p class="tag">Routes, parking and road hazards wherever you are</p>
+  </div>
+  <div class="head-actions">
+    <button id="notifyBtn" class="btn ghost" aria-pressed="false" title="Get a pop-up notification when a road ahead is dangerous"><svg class="ic"><use href="#i-bell"/></svg><span id="notifyTxt">Danger alerts off</span></button>
+    <button id="soundBtn" class="btn ghost" aria-pressed="false" title="Turn voice and sound alerts on or off"><svg class="ic"><use href="#i-mute"/></svg><span id="soundTxt">Sound off</span></button>
+    <button id="openReportBtn" class="btn primary"><svg class="ic"><use href="#i-plus"/></svg>Report hazard</button>
+  </div>
+</header>
+
+<nav id="mainNav" aria-label="Main">
+  <button data-view="route" aria-current="page"><svg class="ic"><use href="#i-route"/></svg><span>Route</span></button>
+  <button data-view="places"><svg class="ic"><use href="#i-places"/></svg><span>Places</span></button>
+  <button data-view="parking"><svg class="ic"><use href="#i-park"/></svg><span>Parking</span></button>
+  <button data-view="hazards"><svg class="ic"><use href="#i-warn"/></svg><span>Hazards</span></button>
+  <button data-view="guide"><svg class="ic"><use href="#i-guide"/></svg><span>How to use</span></button>
+</nav>
+
+<div class="grid">
+  <section class="panel" aria-label="Map">
+    <div class="mapsearch">
+      <div class="search-row">
+        <input id="mapSearch" type="text" placeholder="Search any place, barangay or road, anywhere…" aria-label="Search for a place" autocomplete="off" />
+        <button id="mapFindBtn" class="btn primary"><svg class="ic"><use href="#i-search"/></svg>Search</button>
+      </div>
+      <div id="results" class="results"></div>
+    </div>
+    <div class="map-toolbar">
+      <div class="field">
+        <label for="mapView">Map view</label>
+        <select id="mapView">
+          <option value="street">Street map</option>
+          <option value="sat">Satellite</option>
+          <option value="dark">Dark mode</option>
+        </select>
+      </div>
+      <span class="grow"></span>
+      <button id="followBtn" class="btn small tgl" aria-pressed="false" title="Keep the map centred on you"><svg class="ic"><use href="#i-locate"/></svg>Follow me</button>
+      <button id="centerMeBtn" class="btn small" title="Jump to your current location"><svg class="ic"><use href="#i-locate"/></svg>My location</button>
+      <button id="fullRegionBtn" class="btn small" title="Zoom out to the whole Cordillera"><svg class="ic"><use href="#i-globe"/></svg>Whole region</button>
+    </div>
+    <div class="viewport">
+      <div id="real-map"></div>
+      <div id="mapMsg" class="mapmsg" role="alert"></div>
+      <div id="hudTop" class="hud">
+        <div>
+          <div id="navMeta" style="font-size:.72rem;font-weight:700;color:var(--pine)">GUIDANCE</div>
+          <div id="navInstr" style="font-weight:700">Calculating route…</div>
+          <div id="navNote" style="font-size:.78rem;color:var(--mute)"></div>
+        </div>
+      </div>
+      <div id="proxPill" class="pill" role="alert"></div>
+      <div id="hudBottom" class="hud">
+        <div><b id="etaTime" style="font-size:1.05rem;color:var(--green)">-- min</b> <span id="etaDist" style="color:var(--mute);margin-left:8px">-- km</span></div>
+        <button id="stopNavBtn" class="btn danger small">Clear route</button>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i style="background:#0b8ec9"></i>You</span><span><i style="background:#14505c"></i>Places</span><span><i style="background:#7a4fc0"></i>Parking</span><span><i style="background:#c98200"></i>Jeepney</span><span><i style="background:#0b8ec9"></i>Bus</span>
+      <span><i style="background:#2e9b5f"></i>Clear</span><span><i style="background:#d9a100"></i>Fog / work</span><span><i style="background:#d33a2c"></i>Closed</span>
+      <span style="margin-left:auto">Tip: click the map to move your location</span>
+    </div>
+  </section>
+
+  <aside class="side">
+    <div class="panel">
+      <!-- ROUTE -->
+      <div class="pane on" id="pane-route">
+        <h2>Plan a route</h2>
+        <div class="field"><label for="modeSelect">How are you travelling?</label>
+          <select id="modeSelect"><option value="car">Car</option><option value="motor">Motorcycle</option><option value="walking">Walking</option><option value="truck">Truck</option><option value="jeep">Jeepney (commute)</option><option value="bus">Bus (commute)</option></select></div>
+        <div id="rides" class="rides"><h3>Rides near you <small>Demo vehicles, not live</small></h3><div id="ridesList"></div><button id="goBaguio" class="btn small" style="display:none;margin-top:8px">Try it at the Baguio demo location</button></div>
+        <div class="swap-row">
+          <div class="field"><label for="originSelect">From</label><select id="originSelect"></select></div>
+          <button id="swapBtn" class="btn" aria-label="Swap start and destination" title="Swap start and destination"><svg class="ic"><use href="#i-swap"/></svg></button>
+          <div class="field"><label for="destSelect">To</label><select id="destSelect"></select></div>
+        </div>
+        <button id="startNavBtn" class="btn primary"><svg class="ic"><use href="#i-route"/></svg>Show route</button>
+        <div class="status"><span id="gpsDot" class="dot"></span><span id="gpsStatus">Checking your location…</span></div>
+        <div id="heading" class="lbl">Heading 0° N</div>
+        <div class="row">
+          <button id="trackGpsBtn" class="btn small"><svg class="ic"><use href="#i-locate"/></svg>Use live GPS</button>
+          <button id="stopSimBtn" class="btn small"><svg class="ic"><use href="#i-stop"/></svg>Stop</button>
+        </div>
+        <div class="field"><label for="simSelect">No GPS? Try a sample trip</label>
+          <select id="simSelect"><option value="">Choose a sample trip…</option><option value="baguio_to_latrinidad">Baguio to La Trinidad</option><option value="baguio_to_bontoc">Baguio to Bontoc</option><option value="banaue_to_tabuk">Banaue to Tabuk</option></select></div>
+        <button id="resetBtn" class="btn small"><svg class="ic"><use href="#i-reset"/></svg>Reset everything</button>
+      </div>
+      <!-- LIST VIEWS -->
+      <div class="tools" id="tools">
+        <h2 id="listTitle"></h2>
+        <div class="search-row">
+          <input id="searchInput" type="text" placeholder="Type a name, barangay or road…" aria-label="Search" />
+          <button id="findBtn" class="btn" title="Look up this name on the wider map"><svg class="ic"><use href="#i-search"/></svg>Find</button>
+        </div>
+        <div class="field"><label for="filterSelect" id="filterLbl">Filter</label><select id="filterSelect"></select></div>
+      </div>
+      <div id="list" class="list" style="display:none"></div>
+    </div>
+  </aside>
+</div>
+
+<footer>
+  <div class="brand"><img class="wordmark" src="data:image/png;base64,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" alt="growth" /></div>
+  <div class="links"><button id="footGuide">How to use</button><button id="footReport">Report a hazard</button></div>
+  <span>Maps: Esri and contributors · Routes: OSRM. Hazard reports are demo data, so confirm with local authorities before you travel.</span>
+</footer>
+
+<!-- Report modal -->
+<div id="reportModal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="repTitle">
+  <div class="modal">
+    <div class="modal-head"><h3 id="repTitle">Report a road hazard</h3><button class="btn small" data-close aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div>
+    <p class="lbl" id="repWhere"></p>
+    <form id="reportForm" novalidate style="display:flex;flex-direction:column;gap:12px">
+      <div class="form-group"><label class="lbl" for="hProv">Province or city</label>
+        <select id="hProv" class="form-control"><option value="Baguio">Baguio City</option><option>Benguet</option><option>Mountain Province</option><option>Ifugao</option><option>Kalinga</option><option>Abra</option><option>Apayao</option><option>Other area</option></select></div>
+      <div class="form-group"><label class="lbl" for="hRoad">Road or highway</label><input id="hRoad" type="text" class="form-control" placeholder="e.g. Halsema Highway" required /></div>
+      <div class="form-group"><label class="lbl" for="hType">What happened?</label>
+        <select id="hType" class="form-control"><option>Landslide / roadblock</option><option>Road accident</option><option>Dense mountain fog</option><option>Road repair</option><option>Route is clear</option></select></div>
+      <div class="form-group"><label class="lbl" for="hSev">Can vehicles pass?</label>
+        <select id="hSev" class="form-control"><option value="critical">No, road is closed</option><option value="accident">Accident, slow traffic</option><option value="warning">Yes, with fog or road work</option><option value="success">Yes, route is clear</option></select></div>
+      <div class="form-group"><label class="lbl" for="hSpot">Barangay or spot</label><input id="hSpot" type="text" class="form-control" placeholder="e.g. Camp 7" required /></div>
+      <p id="repErr" class="lbl" role="alert" style="color:var(--red)"></p>
+      <button type="submit" class="btn danger">Publish alert</button>
+    </form>
+  </div>
+</div>
+
+<!-- Guided tour -->
+<div id="guideModal" class="overlay" role="dialog" aria-modal="true" aria-labelledby="guideTitle">
+  <div class="modal wide">
+    <div class="modal-head"><h3 id="guideTitle">How to use growth</h3><button class="btn small" data-close aria-label="Close"><svg class="ic"><use href="#i-close"/></svg></button></div>
+    <div class="stage" id="stage" data-s="0">
+      <svg viewBox="0 0 320 180" aria-hidden="true">
+        <rect width="320" height="180" fill="#dfe7e0"/>
+        <path d="M0 150c60-30 90 10 150-20s110-40 170-10v60H0z" fill="#c4d6c3"/>
+        <path d="M0 60c50 20 90-20 140 0s120 30 180-10" stroke="#9cc3dc" stroke-width="7" fill="none"/>
+        <path d="M30 140L120 90 200 100 290 40" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <g class="sc s0"><circle class="pulse" cx="80" cy="112" r="12" fill="#0b8ec9"/><g class="bob"><circle cx="80" cy="108" r="9" fill="#0b8ec9" stroke="#fff" stroke-width="3"/></g><path d="M200 130l8 8" stroke="#14505c" stroke-width="3"/></g>
+        <g class="sc s1"><path class="draw" d="M80 112L120 90 200 100 270 48" stroke="#14505c" stroke-width="5" fill="none" stroke-linecap="round" stroke-dasharray="300"/><circle cx="80" cy="112" r="8" fill="#0b8ec9" stroke="#fff" stroke-width="3"/><circle cx="270" cy="48" r="9" fill="#f0a30a" stroke="#fff" stroke-width="3"/><rect x="104" y="14" width="112" height="26" rx="8" fill="#fff"/><text x="160" y="31" text-anchor="middle" font-size="11" font-weight="700" fill="#14505c">Car · 28 min</text></g>
+        <g class="sc s2"><rect class="cyc" x="105" y="40" width="110" height="90" rx="10" stroke="#fff" stroke-width="4"/><rect x="118" y="142" width="84" height="26" rx="8" fill="#fff"/><text x="160" y="159" text-anchor="middle" font-size="11" font-weight="700" fill="#14505c">Street · Satellite · Dark</text></g>
+        <g class="sc s3"><circle class="pulse" cx="165" cy="96" r="14" fill="#d33a2c"/><path d="M165 80l15 26h-30z" fill="#d33a2c" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><rect x="195" y="62" width="110" height="26" rx="8" fill="#d33a2c"/><text x="250" y="79" text-anchor="middle" font-size="11" font-weight="700" fill="#fff">Closed in 800 m</text></g>
+        <g class="sc s4"><path d="M120 85v20h20l22 18V67l-22 18z" fill="#14505c"/><g fill="none" stroke="#14505c" stroke-width="5" stroke-linecap="round"><path class="wave" d="M175 80a18 18 0 010 30"/><path class="wave" d="M190 70a32 32 0 010 50"/><path class="wave" d="M205 60a46 46 0 010 70"/></g></g>
+      </svg>
+      <div class="caption"><b id="gTitle"></b><span id="gText"></span></div>
+    </div>
+    <div class="bar"><i id="gBar"></i></div>
+    <div class="ctrls">
+      <button id="gPrev" class="btn small" aria-label="Previous step"><svg class="ic"><use href="#i-prev"/></svg></button>
+      <button id="gPlay" class="btn primary small"><svg class="ic"><use href="#i-pause"/></svg><span>Pause</span></button>
+      <button id="gNext" class="btn small" aria-label="Next step"><svg class="ic"><use href="#i-next"/></svg></button>
+      <span class="grow" id="gCount">Step 1 of 5</span>
+      <button id="gVoice" class="btn small tgl" aria-pressed="true"><svg class="ic"><use href="#i-sound"/></svg>Voice</button>
+    </div>
+  </div>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const ic=n=>`<svg class="ic"><use href="#i-${n}"/></svg>`;
+const MODES={walking:{label:"Walking",osrm:"foot",kmh:4.5,note:"Footpaths and sidewalks are preferred"},car:{label:"Car",osrm:"driving",kmh:28,note:"Standard roads and mountain highways"},motor:{label:"Motorcycle",osrm:"driving",kmh:34,note:"Wear a helmet and check road conditions"},truck:{label:"Truck",osrm:"driving",kmh:20,note:"Watch steep grades, tight curves and truck bans"},jeep:{label:"Jeepney",osrm:"driving",kmh:18,note:"Sample jeepney lines. Confirm routes and fares with the driver"},bus:{label:"Bus",osrm:"driving",kmh:25,note:"Sample bus lines. Confirm schedules at the terminal"}};
+const DEF={name:"My location (Baguio)",province:"Baguio",coords:[16.4122,120.5935]};
+// [key, name, province, lat, lng]
+const RAW=[["univ_ub","University of Baguio","Baguio",16.4155,120.5977],["univ_slu_main","Saint Louis University, Main","Baguio",16.4178,120.5964],["univ_slu_bak","Saint Louis University, Maryheights","Baguio",16.3892,120.5818],["univ_upb","UP Baguio","Baguio",16.4088,120.5985],["univ_uc","University of the Cordilleras","Baguio",16.4094,120.5972],["univ_bcu","Baguio Central University","Baguio",16.4169,120.5974],["univ_bsu","Benguet State University","Benguet",16.4539,120.5896],
+["b_burnham","Burnham Park","Baguio",16.4122,120.5935],["b_session","Session Road","Baguio",16.4095,120.5994],["b_magsaysay","Magsaysay Ave / Baguio Market","Baguio",16.4163,120.5955],["b_bgh","BGH Compound","Baguio",16.4017,120.5956],["b_irisan","Irisan","Baguio",16.4255,120.5630],["b_bakn","Bakakeng North","Baguio",16.3958,120.5835],["b_bakc","Bakakeng Central","Baguio",16.3895,120.5810],["b_loakan","Loakan / Airport","Baguio",16.3752,120.6194],["b_pacdal","Pacdal","Baguio",16.4192,120.6258],["b_mines","Mines View Park","Baguio",16.4216,120.6275],["b_aurora","Aurora Hill","Baguio",16.4235,120.5990],["b_camp7","Camp 7","Baguio",16.3820,120.6025],["b_camp8","Camp 8","Baguio",16.3890,120.6070],["b_lucban","New Lucban","Baguio",16.4195,120.5880],["b_guisad","Guisad Central","Baguio",16.4220,120.5775],
+["ben_lt","La Trinidad (Km. 5)","Benguet",16.4530,120.5885],["ben_tuba","Tuba (Camp 4)","Benguet",16.3650,120.5480],["ben_tublay","Tublay","Benguet",16.5160,120.6290],["ben_atok","Atok (Sayangan)","Benguet",16.6150,120.7520],["ben_kabayan","Kabayan (Mt. Pulag gateway)","Benguet",16.6147,120.8358],["ben_buguias","Buguias","Benguet",16.7175,120.8240],["ben_mankayan","Mankayan","Benguet",16.8540,120.7930],
+["mp_bontoc","Bontoc","Mountain Province",17.0886,120.9766],["mp_sagada","Sagada","Mountain Province",17.0825,120.9006],["mp_bauko","Bauko","Mountain Province",16.9850,120.8350],["mp_paracelis","Paracelis","Mountain Province",17.1670,121.4560],
+["if_banaue","Banaue","Ifugao",16.9275,121.0583],["if_lagawe","Lagawe","Ifugao",16.7980,121.1240],["if_kiangan","Kiangan","Ifugao",16.7740,121.0870],
+["ka_tabuk","Tabuk City","Kalinga",17.4086,121.4414],["ka_lubuagan","Lubuagan","Kalinga",17.3450,121.1750],["ka_tinglayan","Tinglayan (Buscalan)","Kalinga",17.1360,121.1530],
+["ab_bangued","Bangued","Abra",17.5958,120.6186],["ab_dolores","Dolores","Abra",17.6480,120.7260],["ab_bucay","Bucay","Abra",17.5370,120.7130],
+["ap_kabugao","Kabugao","Apayao",18.0217,121.1819],["ap_luna","Luna","Apayao",18.3380,121.3560],["ap_conner","Conner","Apayao",17.8010,121.3210]];
+const PLACES={current_location:{...DEF,coords:[...DEF.coords]}};
+RAW.forEach(([k,n,p,a,b])=>PLACES[k]={name:n,province:p,coords:[a,b]});
+const PARKING=[
+{id:"p1",name:"SM City Baguio parking",area:"Upper Session, Baguio",modes:["car","motor"],note:"Multi-level; close to Session and Burnham",coords:[16.4088,120.5996]},
+{id:"p2",name:"Burnham / Harrison parking",area:"Burnham-Legarda, Baguio",modes:["car","motor"],note:"Near the transport hub; fills up at peak hours",coords:[16.4126,120.5952]},
+{id:"p3",name:"Magsaysay market and cargo bay",area:"Magsaysay Ave, Baguio",modes:["car","motor","truck"],note:"Wider road for loading near terminals",coords:[16.4168,120.5948]},
+{id:"p4",name:"Marcos Highway lay-by",area:"Marcos Highway, Benguet",modes:["car","motor","truck"],note:"Wide shoulder suitable for bigger vehicles",coords:[16.3875,120.5735]},
+{id:"p5",name:"La Trinidad Km. 5 trading area",area:"La Trinidad, Benguet",modes:["car","motor","truck"],note:"Staging space near the trading lanes",coords:[16.4535,120.5892]},
+{id:"p6",name:"Bontoc town parking",area:"Poblacion, Bontoc",modes:["car","motor"],note:"Near town centre; check clearance for trucks",coords:[17.0882,120.9760]},
+{id:"p7",name:"Banaue town and viewpoint parking",area:"Banaue, Ifugao",modes:["car","motor"],note:"Marked spaces near the town centre",coords:[16.9278,121.0588]},
+{id:"p8",name:"Tabuk transport and highway parking",area:"Bulanao, Tabuk, Kalinga",modes:["car","motor","truck"],note:"Wide valley highway access",coords:[17.4090,121.4418]}];
+const INIT_HAZ=[
+{id:1,province:"Benguet",road:"Kennon Road",type:"Rockslide clearing",spot:"Camp 4–6 canyon",status:"critical",coords:[16.3580,120.6055]},
+{id:2,province:"Benguet",road:"Halsema Highway",type:"Dense mountain fog",spot:"Atok ridge",status:"warning",coords:[16.6150,120.7520]},
+{id:3,province:"Mountain Province",road:"Bontoc–Sagada Road",type:"Clear route",spot:"Sagada junction",status:"success",coords:[17.0850,120.9400]},
+{id:4,province:"Ifugao",road:"Banaue–Hungduan Road",type:"Minor slope clearing",spot:"Banaue viewpoint",status:"warning",coords:[16.9275,121.0583]},
+{id:5,province:"Kalinga",road:"Bontoc–Tabuk Road",type:"Clear corridor",spot:"Lubuagan–Tabuk",status:"success",coords:[17.3450,121.1750]},
+{id:6,province:"Abra",road:"Abra–Ilocos Sur Road",type:"Clear corridor",spot:"Bangued approach",status:"success",coords:[17.5958,120.6186]},
+{id:7,province:"Apayao",road:"Apayao–Ilocos Norte Road",type:"Clear corridor",spot:"Kabugao area",status:"success",coords:[18.0217,121.1819]}];
+const SIM={baguio_to_latrinidad:[[16.4122,120.5935],[16.4250,120.5910],[16.4390,120.5895],[16.4530,120.5885]],baguio_to_bontoc:[[16.4530,120.5885],[16.6150,120.7520],[16.8540,120.7930],[16.9930,120.9350],[17.0886,120.9766]],banaue_to_tabuk:[[16.9275,121.0583],[17.0500,121.1100],[17.1360,121.1530],[17.3450,121.1750],[17.4086,121.4414]]};
+const COL={critical:"#d33a2c",accident:"#e8731a",danger:"#b3243f",warning:"#d9a100",success:"#2e9b5f"};
+const LAB={critical:"Closed",accident:"Accident",danger:"Heavy jam",warning:"Fog / work",success:"Clear"};
+const FILTERS={
+ places:{lbl:"Show province",opts:[["all","All Cordillera"],["Baguio","Baguio"],["Benguet","Benguet"],["Mountain Province","Mountain Province"],["Ifugao","Ifugao"],["Kalinga","Kalinga"],["Abra","Abra"],["Apayao","Apayao"]]},
+ parking:{lbl:"Show parking for",opts:[["all","All vehicles"],["car","Car"],["motor","Motorcycle"],["truck","Truck"]]},
+ hazards:{lbl:"Show road status",opts:[["all","All"],["critical","Closed"],["accident","Accident"],["warning","Fog / work"],["success","Clear"]]}};
+const TITLES={places:"Places in the Cordillera",parking:"Parking spots",hazards:"Road hazards"};
+const CENTER=[17.25,120.95],ZOOM=9;
+
+let hazards=JSON.parse(JSON.stringify(INIT_HAZ)),travelMode="car",view="route",filterVal="all",query="",audio=false,follow=false,watchId=null,simTimer=null,lastCoords=null,pos=[...DEF.coords],heading=0,destCoords=null,destLabel="",routeLayer=null,glowLayer=null,alerted=new Set();
+
+$("notifyBtn").addEventListener("click",async function(){
+ const setBtn=()=>{this.setAttribute("aria-pressed",String(notifyOn));$("notifyTxt").textContent=notifyOn?"Danger alerts on":"Danger alerts off"};
+ if(notifyOn){notifyOn=false;setBtn();toast("Pop-up alerts are off. Warnings still show on the map.");return}
+ if(!("Notification" in window)){toast("This browser cannot show pop-up notifications. Warnings will still appear on the map.");return}
+ let perm=Notification.permission;if(perm==="default")perm=await Notification.requestPermission();
+ if(perm!=="granted"){toast("Notifications are blocked. Allow them in your browser's site settings, then press this button again.");return}
+ notifyOn=true;setBtn();try{new Notification("Danger alerts are on","You will be told when a road on your route or ahead of you is dangerous.")}catch(e){}});
+
+/* report modal (registered before the map so it works even if the map fails to load) */
+let popupId=null;
+const rep=$("reportModal");
+function openRep(){$("repErr").textContent="";$("repWhere").textContent=`Alert will be placed at your current location: ${pos[0].toFixed(4)}° N, ${pos[1].toFixed(4)}° E. Click the map first if you want to move it.`;rep.classList.add("open");setTimeout(()=>$("hRoad").focus(),50)}
+$("openReportBtn").addEventListener("click",openRep);$("footReport").addEventListener("click",openRep);
+document.querySelectorAll("[data-close]").forEach(b=>b.addEventListener("click",()=>{rep.classList.remove("open");closeGuide()}));
+[rep,$("guideModal")].forEach(m=>m.addEventListener("click",e=>{if(e.target===m){m.classList.remove("open");if(m.id==="guideModal")closeGuide()}}));
+document.addEventListener("keydown",e=>{if(e.key==="Escape"){rep.classList.remove("open");closeGuide()}});
+$("reportForm").addEventListener("submit",e=>{
+ e.preventDefault();
+ const h={id:Date.now(),province:$("hProv").value,road:$("hRoad").value.trim(),type:$("hType").value,spot:$("hSpot").value.trim(),status:$("hSev").value,coords:[...pos]};
+ if(!h.road||!h.spot){$("repErr").textContent="Please fill in both the road and the barangay or spot.";return}
+ hazards.unshift(h);popupId=h.id;
+ try{setView("hazards");map.setView(h.coords,13);renderMarkers()}catch(err){}
+ beep(820);toast(`Alert published for ${h.road}. See it on the map and in Hazards.`);
+ e.target.reset();rep.classList.remove("open")});
+if(typeof L==="undefined"){document.querySelector(".viewport").innerHTML='<p style="padding:24px;font-weight:600">The map could not load. Check your internet connection, then reload the page.</p>'}
+
+/* ---------- map ---------- */
+const map=L.map("real-map",{attributionControl:false}).setView(CENTER,ZOOM);
+L.control.attribution({prefix:false}).addAttribution("Map tiles © Esri and OpenStreetMap contributors").addTo(map);
+/* Map views. All keyless: Esri street and satellite, with backups if a service is blocked.
+   (CARTO tiles now need an API key, so they are not used.) */
+const esri=(n,o={})=>L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${n}/MapServer/tile/{z}/{y}/{x}`,{maxZoom:19,...o});
+let tilesOk=0;
+const mapMsg=t=>{const m=$("mapMsg");m.textContent=t;m.style.display=t?"block":"none"};
+function smart(primary,backup,msg){
+ let bad=0,ok=0,swapped=false;const g=L.layerGroup([primary]);
+ [primary,backup].forEach(l=>l.on("tileload",()=>{ok++;tilesOk++;mapMsg("")}));
+ primary.on("tileerror",()=>{bad++;if(!swapped&&bad>=4&&ok===0){swapped=true;g.removeLayer(primary);g.addLayer(backup);toast(msg)}});
+ return g}
+const osmTiles=o=>L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,...o});
+const LAYERS={
+ street:smart(esri("World_Street_Map"),osmTiles(),"Esri street map could not load, so OpenStreetMap is being used."),
+ sat:smart(esri("World_Imagery"),L.tileLayer("https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg",{maxNativeZoom:13,maxZoom:19}),"Esri satellite images could not load, so a backup satellite map is being used."),
+ dark:smart(esri("World_Street_Map",{className:"dark-tiles"}),osmTiles({className:"dark-tiles"}),"Esri street map could not load, so OpenStreetMap is being used.")};
+LAYERS.sat.addLayer(esri("Reference/World_Boundaries_and_Places"));
+let baseKey="street";LAYERS.street.addTo(map);
+$("mapView").addEventListener("change",e=>{map.removeLayer(LAYERS[baseKey]);baseKey=e.target.value;LAYERS[baseKey].addTo(map);toast(`Map view: ${e.target.selectedOptions[0].text}`)});
+setTimeout(()=>{if(tilesOk===0)mapMsg("The map images could not be loaded. Check your internet connection, and whether your network or browser blocks map services such as server.arcgisonline.com. Markers and routes still work.")},10000);
+
+const placesLayer=L.layerGroup().addTo(map),parkLayer=L.layerGroup().addTo(map),hazLayer=L.layerGroup().addTo(map);
+const arrowIcon=L.divIcon({className:"gps-arrow-marker",html:`<div id="arrow" class="gps-arrow-rotator"><svg class="gps-arrow-svg" viewBox="0 0 40 40"><circle cx="20" cy="22" r="9" fill="#0b8ec9" fill-opacity=".3" stroke="#fff" stroke-width="2"/><polygon points="20,3 31,27 20,21 9,27" fill="#0b8ec9" stroke="#fff" stroke-width="2" stroke-linejoin="round"/></svg></div>`,iconSize:[44,44],iconAnchor:[22,22]});
+const me=L.marker(pos,{icon:arrowIcon,zIndexOffset:1000}).addTo(map);
+const acc=L.circle(pos,{radius:25,color:"#0b8ec9",fillColor:"#0b8ec9",fillOpacity:.14,weight:1.5}).addTo(map);
+
+/* ---------- helpers ---------- */
+function toast(m){const el=document.createElement("div");el.className="toast";el.textContent=m;$("toasts").appendChild(el);setTimeout(()=>el.remove(),4000)}
+function beep(f=760){if(!audio)return;try{const c=new (window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator(),g=c.createGain();o.type="triangle";o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.2)}catch(e){}}
+function say(t,force,queue){if((!audio&&!force)||!("speechSynthesis" in window))return;if(!queue)speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="en-PH";u.rate=.95;speechSynthesis.speak(u)}
+let notifyOn=false;
+const lvl=h=>["critical","accident","danger"].includes(h.status)?"Danger":"Caution";
+function danger(title,body,o={}){
+ beep(o.hz||760);say(`${title}. ${body}`,false,o.queue);
+ if(navigator.vibrate)navigator.vibrate([200,100,200]);
+ toast(`${title}: ${body}`);
+ if(notifyOn&&"Notification" in window&&Notification.permission==="granted"){try{new Notification(title,{body,tag:o.tag||title})}catch(e){}}}
+function routeCheck(pts){
+ let line=pts;
+ if(pts.length<50){const a=pts[0],b=pts[pts.length-1];line=Array.from({length:101},(_,i)=>[a[0]+(b[0]-a[0])*i/100,a[1]+(b[1]-a[1])*i/100])}
+ const bad=hazards.filter(h=>h.coords&&h.status!=="success"&&line.some(q=>map.distance(q,h.coords)<500)).sort((x,y)=>(y.status==="critical")-(x.status==="critical"));
+ const note=$("navNote").textContent;
+ if(!bad.length){$("navNote").textContent=`No reported hazards on this route. ${note}`;return}
+ const t=bad.map(h=>`${h.road} (${LAB[h.status]})`).join(", ");
+ $("navNote").textContent=`Warning: this route passes ${t}. ${note}`;
+ danger(`${bad.some(h=>h.status==="critical")?"Danger":"Caution"} on your route`,`This route passes ${t}. Check road conditions before you go.`,{queue:true,tag:"route",hz:880})}
+const bearing=(a,b)=>{const r=x=>x*Math.PI/180,d=r(b[1]-a[1]),y=Math.sin(d)*Math.cos(r(b[0])),x=Math.cos(r(a[0]))*Math.sin(r(b[0]))-Math.sin(r(a[0]))*Math.cos(r(b[0]))*Math.cos(d);return(Math.atan2(y,x)*180/Math.PI+360)%360};
+function setArrow(deg){heading=((Math.round(deg)%360)+360)%360;const a=$("arrow");if(a)a.style.transform=`rotate(${heading}deg)`;const d=["N","NE","E","SE","S","SW","W","NW"][Math.round(heading/45)%8];$("heading").textContent=`Heading ${heading}° ${d} · ${pos[0].toFixed(4)}° N, ${pos[1].toFixed(4)}° E`}
+function setFollow(v){follow=v;$("followBtn").setAttribute("aria-pressed",String(v))}
+function setStatus(t){$("gpsStatus").textContent=t?`${t} · ${MODES[travelMode].label}`:`Location set · ${MODES[travelMode].note}`}
+
+/* ---------- selects ---------- */
+const oSel=$("originSelect"),dSel=$("destSelect");
+function fillSelects(){const po=oSel.value||"current_location",pd=dSel.value||"univ_ub";oSel.innerHTML="";dSel.innerHTML="";oSel.add(new Option(PLACES.current_location.name,"current_location"));
+ Object.entries(PLACES).forEach(([k,p])=>{if(k==="current_location")return;const l=`${p.name} (${p.province})`;oSel.add(new Option(l,k));dSel.add(new Option(l,k))});
+ oSel.value=PLACES[po]?po:"current_location";dSel.value=PLACES[pd]?pd:"univ_ub"}
+function setMyLoc(a,b,label){PLACES.current_location.coords=[a,b];if(label)PLACES.current_location.name=label;const o=oSel.querySelector('option[value="current_location"]');if(o)o.textContent=PLACES.current_location.name}
+
+/* ---------- markers ---------- */
+function renderMarkers(){
+ placesLayer.clearLayers();parkLayer.clearLayers();hazLayer.clearLayers();
+ Object.entries(PLACES).forEach(([k,p])=>{if(k==="current_location")return;
+  L.circleMarker(p.coords,{radius:6,fillColor:"#14505c",color:"#fff",weight:2,fillOpacity:1}).bindPopup(`<b>${p.name}</b><br>${p.province}<br><button class="btn small" style="margin-top:6px" onclick="routeTo(${p.coords[0]},${p.coords[1]},'${p.name.replace(/'/g,"\\'")}')">Route here</button>`).addTo(placesLayer)});
+ PARKING.forEach(pk=>L.circleMarker(pk.coords,{radius:7,fillColor:"#7a4fc0",color:"#fff",weight:2,fillOpacity:1}).bindPopup(`<b>${pk.name}</b><br>${pk.area}<br>Fits: ${pk.modes.map(m=>MODES[m].label).join(", ")}<br><button class="btn small" style="margin-top:6px" onclick="routeTo(${pk.coords[0]},${pk.coords[1]},'${pk.name.replace(/'/g,"\\'")}')">Route to parking</button>`).addTo(parkLayer));
+ hazards.forEach(h=>{if(!h.coords)return;const mk=L.circleMarker(h.coords,{radius:9,fillColor:COL[h.status]||"#d9a100",color:"#fff",weight:2,fillOpacity:1}).bindPopup(`<b>${h.road}</b> (${h.province})<br>${h.type} · ${h.spot}<br>Status: ${LAB[h.status]}`).addTo(hazLayer);if(h.id===popupId){mk.openPopup();popupId=null}})}
+window.routeTo=(a,b,l)=>{setFollow(false);drawRoute(pos,[a,b],l)};
+
+/* ---------- navigation ---------- */
+function setView(v){
+ if(v==="guide"){openGuide();return}
+ view=v;filterVal="all";
+ document.querySelectorAll("#mainNav button").forEach(b=>{if(b.dataset.view===v)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+ const isList=v!=="route";
+ $("pane-route").classList.toggle("on",!isList);$("tools").classList.toggle("on",isList);$("list").style.display=isList?"grid":"none";
+ if(isList){$("listTitle").textContent=TITLES[v];$("filterLbl").textContent=FILTERS[v].lbl;const f=$("filterSelect");f.innerHTML="";FILTERS[v].opts.forEach(o=>f.add(new Option(o[1],o[0])));renderList()}}
+document.querySelectorAll("#mainNav button").forEach(b=>b.addEventListener("click",()=>setView(b.dataset.view)));
+$("filterSelect").addEventListener("change",e=>{filterVal=e.target.value;renderList()});
+$("searchInput").addEventListener("input",e=>{query=e.target.value;renderList()});
+$("searchInput").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();findOnline()}});
+$("findBtn").addEventListener("click",findOnline);
+$("mapFindBtn").addEventListener("click",()=>runSearch($("mapSearch").value));
+$("mapSearch").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();runSearch($("mapSearch").value)}});
+document.addEventListener("click",e=>{if(!e.target.closest(".mapsearch"))$("results").classList.remove("on")});
+
+function renderList(){
+ const c=$("list"),q=query.trim().toLowerCase();let html="",items=[];
+ if(view==="places"){
+  items=Object.entries(PLACES).filter(([k,p])=>k!=="current_location"&&(filterVal==="all"||p.province===filterVal)&&(!q||`${p.name} ${p.province}`.toLowerCase().includes(q))).sort((x,y)=>map.distance(pos,x[1].coords)-map.distance(pos,y[1].coords));
+  html=items.map(([k,p])=>`<button class="card" data-k="${k}"><div class="top"><div><h3>${p.name}</h3><small>${p.province}</small></div><span class="badge b-info">${fmtD(map.distance(pos,p.coords))}</span></div><span class="act">Tap to route there</span></button>`).join("");
+  if(!items.length)html=`<div class="card"><small>No saved place matches “${query}”. Press Find to search the wider map.</small></div>`;
+ }else if(view==="parking"){
+  items=PARKING.filter(p=>(filterVal==="all"||p.modes.includes(filterVal))&&(!q||`${p.name} ${p.area} ${p.note}`.toLowerCase().includes(q)));
+  html=items.map(p=>`<button class="card" data-k="${p.id}"><div class="top"><div><h3>${p.name}</h3><small>${p.area}. ${p.note}</small></div><span class="badge b-info">${(map.distance(pos,p.coords)/1000).toFixed(1)} km</span></div><small>Fits: ${p.modes.map(m=>MODES[m].label).join(", ")}</small><span class="act">Tap to route there</span></button>`).join("");
+  if(!items.length)html=`<div class="card"><small>No parking matches. Try another vehicle type.</small></div>`;
+ }else{
+  items=hazards.filter(h=>(filterVal==="all"||h.status===filterVal)&&(!q||`${h.road} ${h.type} ${h.spot} ${h.province}`.toLowerCase().includes(q)));
+  html=items.map(h=>`<button class="card" data-k="${h.id}"><div class="top"><div><h3>${h.road}</h3><small>${h.type} · ${h.spot} (${h.province})</small></div><span class="badge b-${h.status}">${LAB[h.status]}</span></div><span class="act">Tap to see on map</span></button>`).join("");
+  if(!items.length)html=`<div class="card"><small>No hazards match this filter.</small></div>`;
+ }
+ c.innerHTML=html;
+ c.querySelectorAll("button.card").forEach(el=>el.addEventListener("click",()=>{
+  const k=el.dataset.k;setFollow(false);
+  if(view==="places"){dSel.value=k;drawRoute(pos,PLACES[k].coords,PLACES[k].name)}
+  else if(view==="parking"){const s=PARKING.find(x=>x.id===k);drawRoute(pos,s.coords,s.name)}
+  else{const h=hazards.find(x=>x.id===Number(k));if(h)map.setView(h.coords,14)}}));
+}
+
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function geocode(q){
+ const vb=[pos[1]-1.5,pos[0]+1.5,pos[1]+1.5,pos[0]-1.5].join(",");
+ const tries=[
+  async()=>{const r=await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&viewbox=${vb}&q=${encodeURIComponent(q)}`);const a=await r.json();return a.map(x=>({name:x.display_name.split(",")[0],sub:x.display_name.split(",").slice(1,4).join(",").trim(),lat:+x.lat,lng:+x.lon}))},
+  async()=>{const r=await fetch(`https://photon.komoot.io/api/?limit=6&lat=${pos[0]}&lon=${pos[1]}&q=${encodeURIComponent(q)}`);const j=await r.json();return j.features.map(f=>({name:f.properties.name||f.properties.street||q,sub:[f.properties.city||f.properties.county,f.properties.state,f.properties.country].filter(Boolean).join(", "),lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0]}))}];
+ for(const t of tries){try{const r=await t();if(r.length)return r}catch(e){}}
+ return null}
+function pickResult(r,doRoute){
+ let key=r.key;
+ if(!key){key=`s_${Date.now()}`;PLACES[key]={name:String(r.name).replace(/[<>"&']/g,""),province:"Search result",coords:[r.lat,r.lng]};fillSelects();renderMarkers();if(view!=="route")renderList()}
+ dSel.value=key;setFollow(false);$("results").classList.remove("on");
+ if(doRoute)drawRoute(pos,[r.lat,r.lng],PLACES[key].name);
+ else{map.setView([r.lat,r.lng],15);L.popup().setLatLng([r.lat,r.lng]).setContent(`<b>${esc(PLACES[key].name)}</b><br>Set as your destination`).openOn(map);toast(`${PLACES[key].name} is now your destination.`)}}
+async function runSearch(q){
+ q=(q||"").trim();const box=$("results");
+ if(!q){toast("Type a place name first.");return}
+ const lq=q.toLowerCase();
+ const local=Object.entries(PLACES).filter(([k,p])=>k!=="current_location"&&`${p.name} ${p.province}`.toLowerCase().includes(lq)).slice(0,4).map(([k,p])=>({name:p.name,sub:`${p.province} · saved place`,lat:p.coords[0],lng:p.coords[1],key:k}));
+ box.innerHTML='<div class="res-msg">Searching…</div>';box.classList.add("on");
+ const online=await geocode(q);
+ const all=[...local,...(online||[])];
+ if(!all.length){box.innerHTML='<div class="res-msg">No place found. Try a nearby town or another spelling.</div>';return}
+ box.innerHTML=all.map((r,i)=>`<div class="res"><button class="res-main" data-i="${i}"><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></button><button class="btn small" data-r="${i}">Route</button></div>`).join("")+(online?"":'<div class="res-msg">Online search is unavailable, so only saved places are shown.</div>');
+ box.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>pickResult(all[b.dataset.i],false));
+ box.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>pickResult(all[b.dataset.r],true))}
+function findOnline(){$("mapSearch").value=query;runSearch(query)}
+
+/* ---------- position, GPS, simulation ---------- */
+function checkProx(p){
+ const pill=$("proxPill");let msg="";
+ hazards.forEach(h=>{if(!h.coords||h.status==="success")return;const d=map.distance(p,h.coords);
+  if(d<1000){msg=`${Math.round(d)} m ahead: ${h.road}, ${h.type}`;
+   if(!alerted.has(h.id)){alerted.add(h.id);danger(`${lvl(h)} ahead: ${LAB[h.status]}`,msg,{hz:h.status==="critical"?880:650,tag:"h"+h.id})}}});
+ pill.textContent=msg;pill.classList.toggle("on",!!msg)}
+function updatePos(lat,lng,accuracy=20,txt=null,hd=null,label=null){
+ const n=[lat,lng];pos=n;setMyLoc(lat,lng,label);me.setLatLng(n);acc.setLatLng(n).setRadius(Math.min(Math.max(accuracy,15),1500));
+ if(destCoords&&map.distance(n,destCoords)>15)setArrow(bearing(n,destCoords));
+ else if(typeof hd==="number"&&!isNaN(hd))setArrow(hd);
+ else if(lastCoords&&map.distance(lastCoords,n)>2)setArrow(bearing(lastCoords,n));
+ else setArrow(heading);
+ lastCoords=n;setStatus(txt||"");if(follow)map.panTo(n,{animate:true,duration:.4});checkProx(n);if(view==="parking")renderList()}
+const accTxt=a=>a>100?` (±${Math.round(a)} m, rough: this device is using Wi-Fi or network location)`:` (±${Math.round(a)} m)`;
+let refineId=null,centered=false;
+function initLoc(){
+ updatePos(DEF.coords[0],DEF.coords[1],35,"Using default location: Baguio",null,DEF.name);
+ if(!("geolocation" in navigator))return;
+ if(refineId!==null){navigator.geolocation.clearWatch(refineId);refineId=null}
+ let best=1e9;
+ const done=()=>{if(refineId!==null){navigator.geolocation.clearWatch(refineId);refineId=null}};
+ refineId=navigator.geolocation.watchPosition(p=>{
+  if(p.coords.accuracy<best){best=p.coords.accuracy;if(!centered){centered=true;map.setView([p.coords.latitude,p.coords.longitude],14)}updatePos(p.coords.latitude,p.coords.longitude,p.coords.accuracy,`Your location${accTxt(p.coords.accuracy)}`,p.coords.heading,`My location (${p.coords.latitude.toFixed(3)}, ${p.coords.longitude.toFixed(3)})`)}
+  if(p.coords.accuracy<=30)done()},()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+ setTimeout(done,25000)}
+function stopSim(){if(simTimer){clearInterval(simTimer);simTimer=null}$("gpsDot").classList.remove("sim")}
+function liveGps(){
+ stopSim();if(!("geolocation" in navigator)){toast("This browser does not support GPS. Try a sample trip instead.");return}
+ if(watchId!==null)navigator.geolocation.clearWatch(watchId);
+ setFollow(true);map.setZoom(15);$("gpsStatus").textContent="Waiting for live GPS…";
+ watchId=navigator.geolocation.watchPosition(p=>updatePos(p.coords.latitude,p.coords.longitude,p.coords.accuracy,`Live GPS${accTxt(p.coords.accuracy)}`,p.coords.heading,`My location (${p.coords.latitude.toFixed(3)}, ${p.coords.longitude.toFixed(3)})`),err=>{toast(`GPS problem: ${err.message}. Click the map or choose a sample trip.`);setStatus("Click the map to set your location")},{enableHighAccuracy:true,maximumAge:1000,timeout:10000})}
+function startSim(key){
+ const pts=SIM[key];if(!pts)return;
+ if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}
+ stopSim();setFollow(true);map.setZoom(13);$("gpsDot").classList.add("sim");
+ let i=0;updatePos(pts[0][0],pts[0][1],15,`Sample trip, stop 1 of ${pts.length}`,bearing(pts[0],pts[1]||pts[0]),"My location (sample trip)");
+ simTimer=setInterval(()=>{i++;if(i>=pts.length){stopSim();toast("Sample trip finished.");return}
+  const t=pts[i+1]||pts[i];updatePos(pts[i][0],pts[i][1],15,`Sample trip, stop ${i+1} of ${pts.length}`,map.distance(pts[i],t)>1?bearing(pts[i],t):heading,"My location (sample trip)")},900)}
+
+/* ---------- routing ---------- */
+async function drawRoute(from,to,label="Destination"){
+ if(routeLayer)map.removeLayer(routeLayer);if(glowLayer)map.removeLayer(glowLayer);
+ destCoords=to;destLabel=label;setArrow(bearing(pos,to));
+ const cfg=MODES[travelMode];$("hudTop").classList.add("on");$("hudBottom").classList.add("on");
+ $("navMeta").textContent=`${cfg.label.toUpperCase()} ROUTE`;$("navInstr").textContent=`Finding the way to ${label}…`;
+ let note=cfg.note;
+ if(travelMode==="jeep"||travelMode==="bus"){const r=suggestRide(from,to);note=r?`Take the ${r.l.name} ${cfg.label.toLowerCase()}: walk ${Math.round(r.bd)} m to board, then ${Math.round(r.ed)} m from where you get off.`:`No sample ${cfg.label.toLowerCase()} line serves this trip. Try another travel mode or ask locally.`}else if(travelMode!=="walking"){const n=PARKING.filter(p=>p.modes.includes(travelMode)).map(p=>({...p,d:map.distance(to,p.coords)})).sort((a,b)=>a.d-b.d)[0];if(n)note=`Nearest ${cfg.label.toLowerCase()} parking: ${n.name} (${(n.d/1000).toFixed(1)} km from destination)`}
+ const finish=(km,pts,line)=>{const mins=Math.max(1,Math.round(km/cfg.kmh*60));
+  glowLayer=L.polyline(pts,{color:"rgba(20,80,92,.25)",weight:11}).addTo(map);
+  routeLayer=L.polyline(pts,{color:travelMode==="walking"?"#2e9b5f":travelMode==="truck"?"#e8731a":travelMode==="jeep"?"#c98200":travelMode==="bus"?"#0b8ec9":"#14505c",weight:5,dashArray:travelMode==="walking"?"4,8":(line?"8,6":null)}).addTo(map);
+  map.fitBounds(routeLayer.getBounds(),{padding:[30,30]});
+  $("etaTime").textContent=`~${mins} min by ${cfg.label.toLowerCase()}`;$("etaDist").textContent=`${km} km`;
+  $("navInstr").textContent=line?`Straight-line direction to ${label}`:`${cfg.label} route to ${label}`;$("navNote").textContent=note;
+  say(`Route to ${label}. About ${mins} minutes, ${km} kilometers.`);routeCheck(pts)};
+ try{const r=await fetch(`https://router.project-osrm.org/route/v1/${cfg.osrm}/${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson`);const d=await r.json();
+  if(d.routes&&d.routes[0]){finish((d.routes[0].distance/1000).toFixed(1),d.routes[0].geometry.coordinates.map(c=>[c[1],c[0]]),false);return}}catch(e){}
+ toast("Road routing is unavailable, so a straight line is shown.");
+ finish((map.distance(from,to)/1000).toFixed(1),[from,to],true)}
+function clearRoute(){destCoords=null;destLabel="";[routeLayer,glowLayer].forEach(l=>l&&map.removeLayer(l));$("hudTop").classList.remove("on");$("hudBottom").classList.remove("on")}
+
+/* ---------- commute: jeepney and bus (demo vehicles) ---------- */
+const TRANSIT=[
+ {id:"j1",type:"jeep",name:"Market – La Trinidad",n:3,wp:[[16.4163,120.5955],[16.4220,120.5925],[16.4330,120.5905],[16.4450,120.5890],[16.4530,120.5885]]},
+ {id:"j2",type:"jeep",name:"Market – Irisan",n:2,wp:[[16.4163,120.5955],[16.4210,120.5860],[16.4235,120.5770],[16.4255,120.5630]]},
+ {id:"j3",type:"jeep",name:"Session – Loakan",n:2,wp:[[16.4095,120.5994],[16.3980,120.6050],[16.3850,120.6120],[16.3752,120.6194]]},
+ {id:"b1",type:"bus",name:"Baguio – Bontoc",n:2,wp:[[16.4163,120.5955],[16.4530,120.5885],[16.6150,120.7520],[16.8540,120.7930],[17.0886,120.9766]]},
+ {id:"b2",type:"bus",name:"Baguio – Sagada",n:2,wp:[[16.4163,120.5955],[16.4530,120.5885],[16.6150,120.7520],[16.9850,120.8350],[17.0825,120.9006]]}];
+const RIDE={jeep:{mps:5,col:"#c98200",lbl:"J",name:"Jeepney"},bus:{mps:8,col:"#0b8ec9",lbl:"B",name:"Bus"}};
+const transitLayer=L.layerGroup(),vehicles=[],rideAlert={};
+function prepLine(l){l.cum=[0];for(let i=1;i<l.path.length;i++)l.cum.push(l.cum[i-1]+map.distance(l.path[i-1],l.path[i]));l.len=l.cum[l.cum.length-1]||1}
+function pointAt(l,m){let i=1;while(i<l.cum.length-1&&l.cum[i]<m)i++;const a=l.path[i-1],b=l.path[i],seg=(l.cum[i]-l.cum[i-1])||1,t=Math.min(1,Math.max(0,(m-l.cum[i-1])/seg));return[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]}
+TRANSIT.forEach(l=>{
+ l.path=[...l.wp];prepLine(l);
+ l.poly=L.polyline(l.path,{color:RIDE[l.type].col,weight:4,opacity:.55,dashArray:"2,8"});
+ for(let k=0;k<l.n;k++){const v={id:`${l.id}_${k}`,line:l,f:(k+.5)/l.n,dir:k%2?-1:1};
+  v.pos=pointAt(l,v.f*l.len);
+  v.mk=L.marker(v.pos,{icon:L.divIcon({className:"",html:`<div class="veh ${l.type}">${RIDE[l.type].lbl}</div>`,iconSize:[26,26],iconAnchor:[13,13]}),zIndexOffset:500}).bindPopup(`<b>${RIDE[l.type].name}: ${l.name}</b><br>Demo vehicle (simulated, not live)`);
+  vehicles.push(v)}});
+async function snapLines(){for(const l of TRANSIT){try{const c=l.wp.map(q=>q[1]+","+q[0]).join(";");const r=await fetch(`https://router.project-osrm.org/route/v1/driving/${c}?overview=full&geometries=geojson`);const d=await r.json();if(d.routes&&d.routes[0]){l.path=d.routes[0].geometry.coordinates.map(x=>[x[1],x[0]]);prepLine(l);l.poly.setLatLngs(l.path)}}catch(e){}}}
+function suggestRide(from,to){
+ let best=null;
+ TRANSIT.filter(l=>l.type===travelMode).forEach(l=>{let bd=1e9,ed=1e9;l.path.forEach(q=>{const d1=map.distance(from,q),d2=map.distance(to,q);if(d1<bd)bd=d1;if(d2<ed)ed=d2});
+  if(bd<1500&&ed<1500&&(!best||bd+ed<best.bd+best.ed))best={l,bd,ed}});
+ return best}
+const fmtD=d=>d<1000?`${Math.round(d)} m`:`${(d/1000).toFixed(1)} km`;
+function updateRides(){
+ const t=travelMode,list=vehicles.filter(v=>v.line.type===t).map(v=>({v,d:map.distance(pos,v.pos)})).sort((a,b)=>a.d-b.d).slice(0,4);
+ const far=!list.length||list[0].d>5000;
+ $("ridesList").innerHTML=(far?'<div class="ride"><small>You are far from the demo lines (they run around Baguio, La Trinidad and Bontoc). The nearest ones are listed below.</small></div>':"")+list.map(x=>`<div class="ride"><span><b>${x.v.line.name}</b><br><small>${fmtD(x.d)} away</small></span><span class="badge b-info">${x.d<5000?"~"+Math.max(1,Math.round(x.d/RIDE[t].mps/60))+" min":"far"}</span></div>`).join("");
+ $("goBaguio").style.display=far?"inline-flex":"none";
+ const now=Date.now();
+ list.forEach(x=>{if(x.d<300&&(!rideAlert[x.v.id]||now-rideAlert[x.v.id]>180000)){rideAlert[x.v.id]=now;danger(`${RIDE[t].name} nearby`,`${x.v.line.name} is ${Math.round(x.d)} m away.`,{hz:520,tag:"r"+x.v.id})}})}
+function updateTransit(fit){
+ transitLayer.clearLayers();const on=travelMode==="jeep"||travelMode==="bus";$("rides").style.display=on?"block":"none";
+ if(on){TRANSIT.forEach(l=>{if(l.type===travelMode)transitLayer.addLayer(l.poly)});vehicles.forEach(v=>{if(v.line.type===travelMode)transitLayer.addLayer(v.mk)});if(!map.hasLayer(transitLayer))transitLayer.addTo(map);updateRides();
+  if(fit===true){setFollow(false);map.fitBounds(L.latLngBounds(vehicles.filter(v=>v.line.type===travelMode).map(v=>v.pos)).pad(.35));toast(`Showing demo ${RIDE[travelMode].name.toLowerCase()} lines on the map.`)}}
+ else if(map.hasLayer(transitLayer))map.removeLayer(transitLayer)}
+setInterval(()=>{vehicles.forEach(v=>{const l=v.line,df=RIDE[l.type].mps/l.len;v.f+=v.dir*df;if(v.f>=1){v.f=1;v.dir=-1}if(v.f<=0){v.f=0;v.dir=1}v.pos=pointAt(l,v.f*l.len);v.mk.setLatLng(v.pos)});if(travelMode==="jeep"||travelMode==="bus")updateRides()},1000);
+snapLines();
+
+$("goBaguio").addEventListener("click",()=>{stopSim();setFollow(false);updatePos(16.4122,120.5935,15,"Demo location: Baguio",null,"My location (Baguio demo)");map.setView([16.4122,120.5935],14)});
+
+/* ---------- events ---------- */
+$("modeSelect").addEventListener("change",e=>{travelMode=e.target.value;setStatus("");updateTransit(true);if(view==="places"||view==="parking")renderList();if(destCoords)drawRoute(pos,destCoords,destLabel)});
+map.on("click",e=>{stopSim();updatePos(e.latlng.lat,e.latlng.lng,12,`Location set by map click`,null,`My location (${e.latlng.lat.toFixed(3)}, ${e.latlng.lng.toFixed(3)})`)});
+map.on("dragstart",()=>setFollow(false));
+$("fullRegionBtn").addEventListener("click",()=>{setFollow(false);map.setView(CENTER,ZOOM)});
+$("trackGpsBtn").addEventListener("click",liveGps);
+$("simSelect").addEventListener("change",e=>{if(e.target.value)startSim(e.target.value)});
+$("stopSimBtn").addEventListener("click",()=>{stopSim();if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null}$("simSelect").value="";setStatus("Tracking stopped")});
+$("followBtn").addEventListener("click",()=>{setFollow(!follow);if(follow)map.panTo(pos)});
+$("centerMeBtn").addEventListener("click",()=>{setFollow(true);map.setView(pos,15);initLoc()});
+$("swapBtn").addEventListener("click",()=>{const o=oSel.value,d=dSel.value;if(o==="current_location"){toast("Pick a saved place as the start before swapping.");return}oSel.value=d;dSel.value=o});
+$("startNavBtn").addEventListener("click",()=>{const f=PLACES[oSel.value]?.coords||pos,t=PLACES[dSel.value];if(!t)return;if(oSel.value===dSel.value){toast("Start and destination are the same. Choose a different destination.");return}setFollow(false);drawRoute(f,t.coords,t.name)});
+$("stopNavBtn").addEventListener("click",clearRoute);
+$("resetBtn").addEventListener("click",()=>{stopSim();clearRoute();hazards=JSON.parse(JSON.stringify(INIT_HAZ));alerted.clear();fillSelects();initLoc();renderMarkers();if(view!=="route")renderList();map.setView(CENTER,ZOOM);toast("Everything is back to the starting state.")});
+$("soundBtn").addEventListener("click",function(){audio=!audio;this.setAttribute("aria-pressed",String(audio));$("soundTxt").textContent=audio?"Sound on":"Sound off";this.querySelector("use").setAttribute("href",audio?"#i-sound":"#i-mute");if(audio){beep(780);say("Voice alerts are on.")}else if("speechSynthesis" in window)speechSynthesis.cancel()});
+
+/* ---------- guided tour ---------- */
+const STEPS=[
+ ["Set where you are","Press Use live GPS, or simply click anywhere on the map to place yourself."],
+ ["Pick a destination","In Route, choose how you travel and where to, then press Show route. Or open Places and tap a name."],
+ ["Change the map look","Use the Map view menu above the map to switch between street map, satellite and dark mode."],
+ ["Watch the road ahead","Hazards turn red when closed. Within one kilometre you get a warning on the map."],
+ ["Hear the alerts","Switch Sound on at the top and growth will speak hazard warnings and route times."]];
+let gi=0,gPlaying=true,gTimer=null,gVoice=true,gStart=0;const GMS=6500;
+function showStep(i){gi=(i+STEPS.length)%STEPS.length;$("stage").dataset.s=gi;$("gTitle").textContent=STEPS[gi][0];$("gText").textContent=STEPS[gi][1];$("gCount").textContent=`Step ${gi+1} of ${STEPS.length}`;gStart=performance.now();if(gVoice)say(`${STEPS[gi][0]}. ${STEPS[gi][1]}`,true)}
+function tick(){if(!gPlaying)return;const p=Math.min(1,(performance.now()-gStart)/GMS);$("gBar").style.width=(p*100)+"%";if(p>=1)showStep(gi+1)}
+function openGuide(){$("guideModal").classList.add("open");gPlaying=true;setPlayIcon();showStep(0);clearInterval(gTimer);gTimer=setInterval(tick,100)}
+function closeGuide(){if(!$("guideModal").classList.contains("open"))return;$("guideModal").classList.remove("open");clearInterval(gTimer);if("speechSynthesis" in window)speechSynthesis.cancel()}
+function setPlayIcon(){$("gPlay").innerHTML=gPlaying?`${ic("pause")}<span>Pause</span>`:`${ic("play")}<span>Play</span>`}
+$("gPlay").addEventListener("click",()=>{gPlaying=!gPlaying;setPlayIcon();if(gPlaying)gStart=performance.now();else if("speechSynthesis" in window)speechSynthesis.cancel()});
+$("gNext").addEventListener("click",()=>showStep(gi+1));$("gPrev").addEventListener("click",()=>showStep(gi-1));
+$("gVoice").addEventListener("click",function(){gVoice=!gVoice;this.setAttribute("aria-pressed",String(gVoice));if(gVoice)say(`${STEPS[gi][0]}. ${STEPS[gi][1]}`,true);else if("speechSynthesis" in window)speechSynthesis.cancel()});
+$("footGuide").addEventListener("click",openGuide);
+
+/* ---------- start ---------- */
+fillSelects();initLoc();renderMarkers();
+</script>
+</body>
+</html>
