@@ -30,4 +30,4 @@ Test on mobile and weak connections, and consider offline support.
 Write a README covering setup, data sources, and credits.
 Note for the next person
 
-I only saw the page's rendered text, not the code. Check the repo (20264926-creator/HUMCOM1-Final-Examination) to confirm the map library, file structure, and where the demo data lives. Keep the Esri and OSRM attribution in the footer.
+
